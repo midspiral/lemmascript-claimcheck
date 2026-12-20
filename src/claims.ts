@@ -3,7 +3,7 @@
 //   lemmaName   = the function name
 //   dafnyCode   = a synthesized contract block (signature + requires + ensures)
 // A contract with no requires/ensures has nothing formal behind it → a gap.
-import type { RawModule, RawFunction } from "./ir.js";
+import type { RawModule, RawFunction, Ty } from "./ir.js";
 
 export interface SpecView {
   signature: string;
@@ -24,10 +24,31 @@ export interface Gap {
   reason: string;
 }
 
+export function formatTy(ty: Ty): string {
+  switch (ty.kind) {
+    case "bool": return "bool";
+    case "nat": return "nat";
+    case "int": return "int";
+    case "real": return "real";
+    case "string": return "string";
+    case "void": return "void";
+    case "null": return "null";
+    case "unknown": return "unknown";
+    case "array": return `seq<${formatTy(ty.elem)}>`;
+    case "tuple": return `(${ty.elems.map(formatTy).join(", ")})`;
+    case "map": return `map<${formatTy(ty.key)}, ${formatTy(ty.value)}>`;
+    case "set": return `set<${formatTy(ty.elem)}>`;
+    case "optional": return `Option<${formatTy(ty.inner)}>`;
+    case "nullish": return `Nullish<${formatTy(ty.inner)}>`;
+    case "user": return ty.args?.length ? `${ty.name}<${ty.args.map(formatTy).join(", ")}>` : ty.name;
+    case "fn": return `(${ty.params.map(formatTy).join(", ")}) -> ${formatTy(ty.result)}`;
+  }
+}
+
 export function renderSig(fn: RawFunction): string {
   const tp = fn.typeParams.length ? `<${fn.typeParams.join(", ")}>` : "";
-  const params = fn.params.map((p) => `${p.name}: ${p.tsType}`).join(", ");
-  return `${fn.name}${tp}(${params}): ${fn.returnType}`;
+  const params = fn.params.map((p) => `${p.name}: ${formatTy(p.type)}`).join(", ");
+  return `${fn.name}${tp}(${params}): ${formatTy(fn.returnTy)}`;
 }
 
 /** The formal side fed to claimcheck — a Dafny-ish block built from the IR.
